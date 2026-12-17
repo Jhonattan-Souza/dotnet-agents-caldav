@@ -255,8 +255,9 @@ internal static class CalendarEntityCreateFidelity
             CultureInfo.InvariantCulture,
             out var integer) => integer.ToString(CultureInfo.InvariantCulture),
         CalendarPropertyValueType.Float => CanonicalizeFloat(property.RawEncodedValue),
-        CalendarPropertyValueType.DateTime or CalendarPropertyValueType.Date or CalendarPropertyValueType.Duration =>
+        CalendarPropertyValueType.DateTime or CalendarPropertyValueType.Date =>
             property.RawEncodedValue.ToUpperInvariant(),
+        CalendarPropertyValueType.Duration => CalendarDurationArithmetic.Canonicalize(property.RawEncodedValue),
         _ => property.RawEncodedValue
     };
 

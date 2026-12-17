@@ -791,7 +791,7 @@ public sealed class CalendarContentDocumentTests
     }
 
     [Fact]
-    public void CreateFidelityNormalizesOnlyParameterOrderTokenCaseAndDefaultValue()
+    public void CreateFidelityNormalizesParameterOrderTokenCaseAndDefaultValue()
     {
         var submitted = Encoding.UTF8.GetBytes(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VEVENT\r\n"
@@ -806,6 +806,64 @@ public sealed class CalendarContentDocumentTests
 
         CalendarEntityCreateFidelity.IsEquivalent(submitted, observed).ShouldBeTrue();
     }
+
+    [Fact]
+    public void CreateFidelityTreatsZeroRelativeTriggerWithSameRelationAsEquivalent()
+    {
+        var submitted = TodoWithAlarmTrigger("TRIGGER;RELATED=END:-PT0M");
+        var observed = TodoWithAlarmTrigger("TRIGGER;RELATED=END:PT0S");
+
+        CalendarEntityCreateFidelity.IsEquivalent(submitted, observed).ShouldBeTrue();
+        CalendarEntityCreateFidelity.IsPatchEquivalent(submitted, observed).ShouldBeTrue();
+        CalendarEntityCreateFidelity.IsExactEquivalent(submitted, observed).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("TRIGGER;RELATED=END:-PT0M", "TRIGGER:PT0S")]
+    [InlineData("TRIGGER;RELATED=END:-PT0M", "TRIGGER;RELATED=START:PT0S")]
+    [InlineData("TRIGGER;RELATED=END:-PT0M", "TRIGGER;RELATED=END:PT1S")]
+    [InlineData("TRIGGER;RELATED=END:-PT5M", "TRIGGER;RELATED=END:PT5M")]
+    public void CreateFidelityKeepsDistinctRelativeTriggerSemantics(
+        string submittedTrigger,
+        string observedTrigger)
+    {
+        CalendarEntityCreateFidelity.IsEquivalent(
+            TodoWithAlarmTrigger(submittedTrigger),
+            TodoWithAlarmTrigger(observedTrigger)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("DURATION:PT60M", "DURATION:PT1H")]
+    [InlineData("DURATION:P1W", "DURATION:P7D")]
+    public void CreateFidelityTreatsEquivalentDurationValuesAsEqual(string submittedProbe, string observedProbe)
+    {
+        CalendarEntityCreateFidelity.IsEquivalent(
+            TimedEventWithProbe(submittedProbe),
+            TimedEventWithProbe(observedProbe)).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("DURATION:P1D", "DURATION:PT24H")]
+    [InlineData("DURATION:PT1H", "DURATION:PT2H")]
+    [InlineData("DURATION:PT60M", "DURATION:PT60S")]
+    public void CreateFidelityKeepsDistinctDurationSemantics(string submittedProbe, string observedProbe)
+    {
+        CalendarEntityCreateFidelity.IsEquivalent(
+            TimedEventWithProbe(submittedProbe),
+            TimedEventWithProbe(observedProbe)).ShouldBeFalse();
+    }
+
+    private static byte[] TodoWithAlarmTrigger(string triggerLine) => Encoding.UTF8.GetBytes(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VTODO\r\n"
+        + "UID:u1\r\nDTSTAMP:20260815T120000Z\r\n"
+        + "DUE;TZID=America/Sao_Paulo:20261218T110000\r\nSUMMARY:Reminder\r\n"
+        + "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Reminder\r\n"
+        + triggerLine + "\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n");
+
+    private static byte[] TimedEventWithProbe(string probe) => Encoding.UTF8.GetBytes(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VEVENT\r\n"
+        + "UID:u1\r\nDTSTAMP:20260815T120000Z\r\nDTSTART:20260816T090000Z\r\n"
+        + probe + "\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
 
     public static IEnumerable<object[]> OrderedCreateCollections()
     {
