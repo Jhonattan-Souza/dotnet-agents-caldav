@@ -246,8 +246,9 @@ internal static class CalendarResourceMoveFidelity
         CalendarPropertyValueType.Text => CanonicalizeScalarText(property),
         CalendarPropertyValueType.Integer when TryCanonicalizeInteger(property.RawEncodedValue, out var integer) => integer,
         CalendarPropertyValueType.Float => CanonicalizeFloat(property.RawEncodedValue),
-        CalendarPropertyValueType.DateTime or CalendarPropertyValueType.Date or CalendarPropertyValueType.Duration =>
+        CalendarPropertyValueType.DateTime or CalendarPropertyValueType.Date =>
             property.RawEncodedValue,
+        CalendarPropertyValueType.Duration => CalendarDurationArithmetic.Canonicalize(property.RawEncodedValue),
         CalendarPropertyValueType.Recur => CanonicalizeRecurrence(property.RawEncodedValue),
             _ => property.RawEncodedValue
         };

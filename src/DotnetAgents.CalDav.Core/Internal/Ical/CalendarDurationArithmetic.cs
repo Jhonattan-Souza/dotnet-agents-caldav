@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using DotnetAgents.CalDav.Core.Models;
 using Ical.Net.DataTypes;
 
@@ -192,6 +193,50 @@ internal static class CalendarDurationArithmetic
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Collapses RFC 5545 duration spellings that denote the same duration: nominal
+    /// weeks and days stay nominal while accurate hours, minutes and seconds combine,
+    /// and any zero-valued duration is zero however it is signed or divided.
+    /// </summary>
+    internal static string Canonicalize(string raw)
+    {
+        var upper = raw.ToUpperInvariant();
+        return TryParse(upper, out var duration) ? FormatCanonical(duration) : upper;
+    }
+
+    private static string FormatCanonical(CalendarDurationParts duration)
+    {
+        var accurateSeconds = duration.Accurate.Ticks / TimeSpan.TicksPerSecond;
+        var negative = duration.NominalDays < 0 || accurateSeconds < 0;
+        var days = Math.Abs((long)duration.NominalDays);
+        var seconds = Math.Abs(accurateSeconds);
+        if (days == 0 && seconds == 0)
+            return "PT0S";
+        var canonical = new StringBuilder();
+        if (negative)
+            canonical.Append('-');
+        canonical.Append('P');
+        AppendUnit(canonical, days, 'D');
+        AppendCanonicalTime(canonical, seconds);
+        return canonical.ToString();
+    }
+
+    private static void AppendCanonicalTime(StringBuilder canonical, long seconds)
+    {
+        if (seconds == 0)
+            return;
+        canonical.Append('T');
+        AppendUnit(canonical, seconds / 3600, 'H');
+        AppendUnit(canonical, seconds % 3600 / 60, 'M');
+        AppendUnit(canonical, seconds % 60, 'S');
+    }
+
+    private static void AppendUnit(StringBuilder canonical, long value, char designator)
+    {
+        if (value > 0)
+            canonical.Append(value.ToString(CultureInfo.InvariantCulture)).Append(designator);
     }
 
     internal static bool LooksLikeDuration(string raw) => raw.StartsWith('P')

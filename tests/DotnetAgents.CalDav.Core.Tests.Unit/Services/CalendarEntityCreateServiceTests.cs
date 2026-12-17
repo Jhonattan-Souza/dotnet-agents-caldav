@@ -2133,6 +2133,100 @@ public sealed class CalendarEntityCreateServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task CreateTodoAsync_RefetchNormalizingZeroAlarmTriggerDurationReturnsSuccess()
+    {
+        const string calendarHref = "https://cal.example/todos/";
+        const string resourceHref = "https://cal.example/todos/zero-trigger-todo.ics";
+        const string summary = "Perguntar se posso buscar o computador pro técnico";
+        var client = Substitute.For<ICalendarClient>();
+        var sut = CreateTodoService(client);
+        client.GetCalendarsAsync(Arg.Any<CancellationToken>()).Returns([TodoCalendar(calendarHref, "Todos")]);
+        CalendarResourceCreateRequest? dispatched = null;
+        client.CreateCalendarResourceAsync(
+                Arg.Do<CalendarResourceCreateRequest>(request => dispatched = request),
+                Arg.Any<CancellationToken>())
+            .Returns(CalendarResourceCreateResult.Dispatched(resourceHref));
+        client.GetCalendarResourceAsync(resourceHref, Arg.Any<CancellationToken>()).Returns(_ =>
+            CalendarResourceRead.Success(
+                resourceHref,
+                "\"zero-trigger-r1\"",
+                Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(dispatched!.AuthoritativeUtf8.Span)
+                    .Replace(
+                        "TRIGGER;RELATED=END:-PT0M",
+                        "TRIGGER;RELATED=END:PT0S",
+                        StringComparison.Ordinal))));
+
+        var result = await sut.CreateTodoAsync(
+            new CalendarTodoCreateRequest(
+                CalendarCreateDestination.Default,
+                "zero-trigger-todo",
+                new CalendarTodoCreateFields(
+                    Summary: summary,
+                    Due: new CalendarTemporalValue(
+                        CalendarTemporalKind.ZonedDateTime,
+                        "2026-12-18T11:00:00",
+                        "America/Sao_Paulo"),
+                    StructuredData: new CalendarStructuredData(
+                        Alarms:
+                        [
+                            new CalendarAlarm(
+                                new CalendarTextValue("display", []),
+                                Trigger("-PT0M", new CalendarParameter("RELATED", ["END"])),
+                                new CalendarTextValue(summary, []))
+                        ]))),
+            CancellationToken.None);
+
+        result.Code.ShouldBe(CalendarEntityCreateCode.Success);
+        result.MutationState.ShouldBe(CalendarMutationState.Committed);
+        result.Snapshot!.EntityTag.ShouldBe("\"zero-trigger-r1\"");
+        Encoding.UTF8.GetString(dispatched!.AuthoritativeUtf8.Span)
+            .ShouldContain("TRIGGER;RELATED=END:-PT0M\r\n");
+    }
+
+    [Fact]
+    public async Task CreateTodoAsync_RefetchChangingZeroAlarmTriggerInstantStillReportsDrift()
+    {
+        const string calendarHref = "https://cal.example/todos/";
+        const string resourceHref = "https://cal.example/todos/zero-trigger-drift.ics";
+        var client = Substitute.For<ICalendarClient>();
+        var sut = CreateTodoService(client);
+        client.GetCalendarsAsync(Arg.Any<CancellationToken>()).Returns([TodoCalendar(calendarHref, "Todos")]);
+        CalendarResourceCreateRequest? dispatched = null;
+        client.CreateCalendarResourceAsync(
+                Arg.Do<CalendarResourceCreateRequest>(request => dispatched = request),
+                Arg.Any<CancellationToken>())
+            .Returns(CalendarResourceCreateResult.Dispatched(resourceHref));
+        client.GetCalendarResourceAsync(resourceHref, Arg.Any<CancellationToken>()).Returns(_ =>
+            CalendarResourceRead.Success(
+                resourceHref,
+                "\"zero-trigger-drift-r1\"",
+                Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(dispatched!.AuthoritativeUtf8.Span)
+                    .Replace(
+                        "TRIGGER;RELATED=END:-PT0M",
+                        "TRIGGER;RELATED=END:PT1M",
+                        StringComparison.Ordinal))));
+
+        var result = await sut.CreateTodoAsync(
+            new CalendarTodoCreateRequest(
+                CalendarCreateDestination.Default,
+                "zero-trigger-drift",
+                new CalendarTodoCreateFields(
+                    Summary: "Drifted alarm",
+                    StructuredData: new CalendarStructuredData(
+                        Alarms:
+                        [
+                            new CalendarAlarm(
+                                new CalendarTextValue("display", []),
+                                Trigger("-PT0M", new CalendarParameter("RELATED", ["END"])),
+                                new CalendarTextValue("Drifted alarm", []))
+                        ]))),
+            CancellationToken.None);
+
+        result.Code.ShouldBe(CalendarEntityCreateCode.FidelityFailure);
+        result.MutationState.ShouldBe(CalendarMutationState.Committed);
+    }
+
     [Theory]
     [InlineData("uid-control")]
     [InlineData("missing-selector")]

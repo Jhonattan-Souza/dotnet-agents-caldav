@@ -158,6 +158,42 @@ public sealed class CalendarResourceMoveFidelityTests
         CalendarResourceMoveFidelity.IsCompleteMatch(source, destination).ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("TRIGGER;RELATED=END:-PT0M\r\n", "TRIGGER;RELATED=END:PT0S\r\n")]
+    [InlineData("TRIGGER:-PT15M\r\n", "TRIGGER:-PT900S\r\n")]
+    [InlineData("DURATION:PT60M\r\n", "DURATION:PT1H\r\n")]
+    public void IsCompleteMatch_NormalizesEquivalentDurationGrammar(string sourceLine, string destinationLine)
+    {
+        var source = Snapshot(CalendarResourceProjectionKind.Todo, "uid-1", Resource(
+            "VERSION:2.0\r\nPRODID:-//Tests//EN\r\nBEGIN:VTODO\r\nUID:uid-1\r\n"
+            + sourceLine
+            + "END:VTODO\r\n"));
+        var destination = Snapshot(CalendarResourceProjectionKind.Todo, "uid-1", Resource(
+            "VERSION:2.0\r\nPRODID:-//Tests//EN\r\nBEGIN:VTODO\r\nUID:uid-1\r\n"
+            + destinationLine
+            + "END:VTODO\r\n"));
+
+        CalendarResourceMoveFidelity.IsCompleteMatch(source, destination).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("DURATION:P1D\r\n", "DURATION:PT24H\r\n")]
+    [InlineData("TRIGGER:-PT5M\r\n", "TRIGGER:PT5M\r\n")]
+    [InlineData("TRIGGER;RELATED=END:-PT0M\r\n", "TRIGGER;RELATED=END:PT1S\r\n")]
+    public void IsCompleteMatch_KeepsDistinctDurationSemantics(string sourceLine, string destinationLine)
+    {
+        var source = Snapshot(CalendarResourceProjectionKind.Todo, "uid-1", Resource(
+            "VERSION:2.0\r\nPRODID:-//Tests//EN\r\nBEGIN:VTODO\r\nUID:uid-1\r\n"
+            + sourceLine
+            + "END:VTODO\r\n"));
+        var destination = Snapshot(CalendarResourceProjectionKind.Todo, "uid-1", Resource(
+            "VERSION:2.0\r\nPRODID:-//Tests//EN\r\nBEGIN:VTODO\r\nUID:uid-1\r\n"
+            + destinationLine
+            + "END:VTODO\r\n"));
+
+        CalendarResourceMoveFidelity.IsCompleteMatch(source, destination).ShouldBeFalse();
+    }
+
     [Fact]
     public void IsCompleteMatch_NormalizesEveryRegisteredRecurrenceListPart()
     {
